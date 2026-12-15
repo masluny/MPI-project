@@ -5,6 +5,7 @@
  * l'Escola d'Enginyeria de la Universitat Autònoma de Barcelona Created on: 31
  * gen. 2019 Last modified: fall 24 (curs 24-25) Author: ecesar, asikora
  *  Modified: Blanca Llauradó, Christian Germer
+ *            masluny (MPI version, 15-12-26)
  *
  *  Descripció:
  *  Funció que entrena la xarxa neuronal definida + Funció que fa el test del
@@ -22,9 +23,12 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <math.h>
+#include <mpi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/time.h>
+
+int rank, size;  // masluny 15-12-26: MPI process id and number of processes
 
 //-----------FREE INPUT------------
 void freeInput(int np, char** input) {
@@ -70,7 +74,7 @@ void printRecognized(int p, layer Output) {
  *
  */
 void train_neural_net() {
-    printf("\nTraining...\n");
+    if (rank == 0) printf("\nTraining...\n");
 
     if ((input = loadPatternSet(num_training_patterns, dataset_training_path,
                                 1)) == NULL) {
@@ -108,7 +112,7 @@ void train_neural_net() {
             update_weights();
         }
 
-        printf("Epoch %d Loss: %f\n", it, loss/num_training_patterns);
+        if (rank == 0) printf("Epoch %d Loss: %f\n", it, loss/num_training_patterns);
         if (debug == 1) getchar();
     }
     freeInput(num_training_patterns, input);
@@ -140,6 +144,10 @@ void test_nn() {
 
 //-----------MAIN-----------//
 int main(int argc, char** argv) {
+    MPI_Init(&argc, &argv);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+
     if (debug == 1)
         printf("argc = %d \n", argc);
     if (argc <= 1)
@@ -163,8 +171,8 @@ int main(int argc, char** argv) {
     // Train
     train_neural_net();
 
-    // Test
-    test_nn();
+    // Test (masluny 15-12-26: only process 0 tests the final network)
+    if (rank == 0) test_nn();
 
     // Stop measuring time and calculate the elapsed time
     double elapsed = elapsedT(begin);
@@ -172,7 +180,8 @@ int main(int argc, char** argv) {
     if (dinit() != SUCCESS_DINIT)
         printf("Error in Dinitialization...\n");
 
-    printf("\n\nGoodbye! (%f sec)\n\n", elapsed);
+    if (rank == 0) printf("\n\nGoodbye! (%f sec, %d processes)\n\n", elapsed, size);
 
+    MPI_Finalize();
     return 0;
 }
