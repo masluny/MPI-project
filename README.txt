@@ -177,3 +177,21 @@ També permet desactivar-los en qualsevol moment canviant el valor de debug!!!
 
 ---------------------------------------------------------------------------------------------------------------------------------
 ---------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------------------------
+
+MPI VERSION (COMM_EPOCH):
+
+Each process trains a part of the batches of every epoch (process r takes batches r, r+P, r+2P, ...)
+with its own copy of the network. At the end of each epoch the copies are averaged with MPI_Allreduce
+and the loss is summed with MPI_Reduce. Process 0 prints the results and does the test.
+
+Compile:
+    module add openmpi/4.1.1
+    make            (make clean removes the executable)
+
+Run (P = number of processes):
+    mpirun -np P ./exec [configuration/configfile.txt]
+
+Run all the measures (times for 1-12 processes + TAU profile) in the cluster:
+    sbatch mpi.sub  (output in mpi_<jobid>.out)
