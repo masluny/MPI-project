@@ -1,0 +1,27 @@
+#!/bin/bash
+#SBATCH -N 1 # number of nodes
+#SBATCH -n 12 # up to 12 processes (6 cores x 2 threads)
+#SBATCH --exclusive
+#SBATCH --partition=test.q
+#SBATCH --output=mpi_%j.out
+
+module add openmpi/4.1.1 tau/2.35.1
+
+make
+
+# Execution time, 3 runs for each number of processes
+for p in 1 2 4 6 8 10 12; do
+    echo "== $p processes"
+    for run in 1 2 3; do
+        mpirun -np $p --oversubscribe ./exec | grep -E "encerts|Goodbye"
+    done
+done
+
+# Performance analysis with TAU: time spent in MPI calls (mean per process)
+for p in 2 4 6 12; do
+    echo "== TAU $p processes"
+    export PROFILEDIR=tau_np$p
+    rm -rf $PROFILEDIR
+    mpirun -np $p --oversubscribe tau_exec -T mpi,pthread ./exec > /dev/null
+    pprof -s | grep -A 20 "(mean)" | grep -E "Time|application|MPI"
+done

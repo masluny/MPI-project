@@ -2,3 +2,4 @@ exec
 exec_seq
 *.o
 *.out
+tau_np*/
