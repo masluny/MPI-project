@@ -58,6 +58,24 @@ void printRecognized(int p, layer Output) {
 }
 
 /**
+ * masluny 15-12-26: COMM_EPOCH. At the end of an epoch every process has its
+ * own copy of the weights. Each copy is multiplied by the share of batches the
+ * process trained, so the MPI_SUM gives the average network on all processes.
+ * A process with no batches (more processes than batches) adds nothing.
+ */
+void average_weights(float share) {
+    for (int i = 0; i < num_layers - 1; i++) {
+        int nw = num_neurons[i] * num_neurons[i + 1];
+        for (int j = 0; j < nw; j++) lay[i].out_weights[j] *= share;
+        for (int j = 0; j < num_neurons[i]; j++) lay[i].bias[j] *= share;
+        MPI_Allreduce(MPI_IN_PLACE, lay[i].out_weights, nw, MPI_FLOAT, MPI_SUM,
+                      MPI_COMM_WORLD);
+        MPI_Allreduce(MPI_IN_PLACE, lay[i].bias, num_neurons[i], MPI_FLOAT,
+                      MPI_SUM, MPI_COMM_WORLD);
+    }
+}
+
+/**
  * @brief Entrena la xarxa neuronal en base al conjunt d'entrenament
  *
  * @details Primer carrega tots els patrons d'entrenament (loadPatternSet)
@@ -99,7 +117,11 @@ void train_neural_net() {
             ranpat[np] = op;
         }
 
-        for (int nb = 0; nb < num_training_patterns/batch_size; nb++) {
+        // masluny 15-12-26: COMM_EPOCH, batches are shared round-robin
+        // (process r trains batches r, r+size, r+2*size, ...)
+        int num_batches = num_training_patterns / batch_size, my_batches = 0;
+        for (int nb = rank; nb < num_batches; nb += size) {
+            my_batches++;
             init_deltas();
             for (int i = nb*batch_size; i < (nb+1)*batch_size; i++) {
                 int p = ranpat[i];
@@ -111,6 +133,11 @@ void train_neural_net() {
             }
             update_weights();
         }
+
+        // masluny 15-12-26: only communication of the epoch
+        average_weights((float)my_batches / num_batches);
+        MPI_Reduce(rank == 0 ? MPI_IN_PLACE : &loss, &loss, 1, MPI_FLOAT,
+                   MPI_SUM, 0, MPI_COMM_WORLD);
 
         if (rank == 0) printf("Epoch %d Loss: %f\n", it, loss/num_training_patterns);
         if (debug == 1) getchar();
